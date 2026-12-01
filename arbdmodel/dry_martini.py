@@ -198,11 +198,16 @@ class DryMartiniNonbonded(AbstractPotential):
         over (0, r_cut], as GROMACS coulombtype = shift (template_sd.mdp).
     resolution : float
         Table spacing (AA).
+    max_force : float or None
+        Force cap (kcal/mol/AA) on the tabulated wall; None leaves it uncapped.
+        Default 100 sits above thermal forces (<50 at 20 kT) and keeps the
+        overlap barrier >500 kT.
     """
 
     def __init__(self, lj_params, r_switch=9.0, r_cut=12.0, epsilon_r=15.0,
-                 coulomb='potential-shift', resolution=0.01):
-        AbstractPotential.__init__(self, range_=(0, r_cut), resolution=resolution, zero='last')
+                 coulomb='potential-shift', resolution=0.01, max_force=100):
+        AbstractPotential.__init__(self, range_=(0, r_cut), resolution=resolution,
+                                   max_force=max_force, zero='last')
         if coulomb not in ('potential-shift', 'force-switch'):
             raise ValueError(f'Unknown coulomb treatment {coulomb!r}')
         self.lj_params = lj_params
@@ -296,13 +301,15 @@ class DryMartiniModel(ArbdModel):
         Parsed force field; defaults to the bundled Dry Martini v2.1 files.
     coulomb : str
         Coulomb treatment passed to DryMartiniNonbonded.
+    max_force : float or None
+        Nonbonded table force cap (kcal/mol/AA) passed to DryMartiniNonbonded.
     **conf_params
         Passed to ArbdModel (timestep, temperature, ...). cutoff defaults to the
         12 AA Dry Martini cutoff.
     """
 
     def __init__(self, lipids, dimensions, damping_coefficient=250, topology=None,
-                 coulomb='potential-shift', **conf_params):
+                 coulomb='potential-shift', max_force=100, **conf_params):
         logger.info("""You are using Dry Martini v2.1 as described in:
         C. Arnarez et al., Dry Martini, a coarse-grained force field for lipid membrane simulations with implicit solvent.
         J. Chem. Theory Comput. 2015, 11, 260-275. doi:10.1021/ct500477k
@@ -320,7 +327,8 @@ Please cite all appropriate articles!""")
 
         ArbdModel.__init__(self, children, dimensions=dimensions, **conf_params)
 
-        nonbonded = DryMartiniNonbonded(self.topology.lj, r_cut=conf_params['cutoff'], coulomb=coulomb)
+        nonbonded = DryMartiniNonbonded(self.topology.lj, r_cut=conf_params['cutoff'],
+                                        coulomb=coulomb, max_force=max_force)
         names = sorted(self.types)
         for i, a in enumerate(names):
             for b in names[i:]:
